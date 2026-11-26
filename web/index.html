@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rating Experto</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { font-size: 1.4rem; }
+    input { padding: .5rem; width: 18rem; }
+    button { padding: .5rem .9rem; cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-size: .9rem; }
+    th, td { border-bottom: 1px solid #ddd; padding: .4rem .5rem; text-align: left; }
+    .resultado li { margin: .25rem 0; }
+    .rating { font-weight: 700; font-size: 1.1rem; }
+    .muted { color: #666; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>Consulta de rating empresarial</h1>
+  <form id="form">
+    <input id="q" placeholder="NIT o nombre de la empresa" autofocus>
+    <button type="submit">Buscar</button>
+  </form>
+  <ul id="coincidencias" class="resultado"></ul>
+  <div id="detalle"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function limpiar(nodo) { while (nodo.firstChild) nodo.removeChild(nodo.firstChild); }
+    function celda(fila, texto) { const td = document.createElement("td"); td.textContent = texto; fila.appendChild(td); }
+
+    async function buscar(texto) {
+      const r = await fetch("/api/empresas?q=" + encodeURIComponent(texto));
+      const empresas = await r.json();
+      const ul = $("coincidencias");
+      limpiar(ul);
+      limpiar($("detalle"));
+      if (!empresas.length) { ul.textContent = "Sin coincidencias."; return; }
+      empresas.forEach((e) => {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.textContent = e.nit + " — " + e.razon_social + " (" + e.sector + ", " + e.tamano + ")";
+        b.addEventListener("click", () => ver(e.nit));
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    }
+
+    async function ver(nit) {
+      const r = await fetch("/api/rating?nit=" + encodeURIComponent(nit));
+      const datos = await r.json();
+      const cont = $("detalle");
+      limpiar(cont);
+      if (!r.ok) { cont.textContent = datos.error; return; }
+
+      const titulo = document.createElement("h2");
+      titulo.textContent = datos.empresa.razon_social;
+      cont.appendChild(titulo);
+
+      if (!datos.historial.length) {
+        const p = document.createElement("p");
+        p.textContent = "Esta empresa aún no tiene calificaciones.";
+        cont.appendChild(p);
+        return;
+      }
+
+      const ultima = datos.historial[0];
+      const actual = document.createElement("p");
+      actual.className = "rating";
+      actual.textContent = "Rating vigente: " + ultima.rating + " (score " + ultima.score + ")";
+      cont.appendChild(actual);
+
+      const tabla = document.createElement("table");
+      const cab = document.createElement("tr");
+      ["Cuándo", "Rating", "Score", "Metodología", "Versión", "Año base", "Quién"].forEach((t) => {
+        const th = document.createElement("th"); th.textContent = t; cab.appendChild(th);
+      });
+      tabla.appendChild(cab);
+      datos.historial.forEach((h) => {
+        const tr = document.createElement("tr");
+        [h.ejecutado_en, h.rating, h.score, h.metodologia, h.version, h.anio_base, h.ejecutado_por]
+          .forEach((v) => celda(tr, v));
+        tabla.appendChild(tr);
+      });
+      cont.appendChild(tabla);
+
+      const reglas = document.createElement("p");
+      reglas.className = "muted";
+      reglas.textContent = "Reglas de la última calificación: " +
+        ultima.detalle.reglas.map((x) => x.nombre + " " + x.puntos + "/" + x.maximo).join(" · ");
+      cont.appendChild(reglas);
+    }
+
+    $("form").addEventListener("submit", (ev) => { ev.preventDefault(); buscar($("q").value); });
+  </script>
+</body>
+</html>
