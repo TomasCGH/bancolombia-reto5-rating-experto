@@ -4,6 +4,10 @@ Simula "unificar metodologías de calificación": 3 metodologías distintas (má
 
 > Todos los datos son sintéticos y se generan con una semilla fija. No hay datos reales.
 
+## Documentación
+
+- [`docs/01-el-problema-y-la-solucion.md`](docs/01-el-problema-y-la-solucion.md): qué es el reto, qué busca y cómo lo simula este proyecto.
+
 ## Requisitos
 
 Python 3.9 o superior. El núcleo usa solo la librería estándar (SQLite incluido). Solo las pruebas necesitan `pytest`:
