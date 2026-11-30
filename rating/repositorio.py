@@ -91,6 +91,35 @@ class SqliteRepositorio:
         ).fetchall()
         return {"total": total, "items": [dict(f) for f in filas]}
 
+    def exportar_calificaciones(
+        self,
+        sector: Optional[str] = None,
+        rating: Optional[str] = None,
+        ascendente: bool = False,
+    ) -> list:
+        """Última calificación de cada empresa, sin paginar y con trazabilidad: para exportar."""
+        condiciones, params = [], []
+        if sector:
+            condiciones.append("e.sector = ?")
+            params.append(sector)
+        if rating:
+            condiciones.append("u.rating = ?")
+            params.append(rating)
+        donde = ("WHERE " + " AND ".join(condiciones)) if condiciones else ""
+        sentido = "ASC" if ascendente else "DESC"  # valor fijo, nunca viene del usuario
+        filas = self.conn.execute(
+            f"""SELECT e.nit, e.razon_social, e.sector, e.tamano, e.ciudad,
+                       u.anio_base, m.codigo AS metodologia, mv.version AS version,
+                       u.score, u.rating, u.ejecutado_por, u.ejecutado_en, u.input_hash
+                FROM v_ultima_calificacion u
+                JOIN empresa e ON e.id = u.empresa_id
+                JOIN metodologia_version mv ON mv.id = u.metodologia_version_id
+                JOIN metodologia m ON m.id = mv.metodologia_id {donde}
+                ORDER BY u.score {sentido}, e.razon_social""",
+            params,
+        ).fetchall()
+        return [dict(f) for f in filas]
+
     def resumen(self) -> dict:
         """Cifras para el panorama: totales, distribución por rating, sector y metodología."""
         total_empresas = self.conn.execute("SELECT COUNT(*) FROM empresa").fetchone()[0]
