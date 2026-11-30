@@ -23,7 +23,8 @@ permissions:
 jobs:
   pruebas:
     name: Pruebas (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    # Fijo Ubuntu 24.04 (no `ubuntu-latest`): GitHub no ofrece Python 3.9 para Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false # si falla 3.9, igual queremos saber qué pasa en la otra versión

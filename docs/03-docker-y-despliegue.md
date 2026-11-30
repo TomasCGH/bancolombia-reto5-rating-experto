@@ -216,6 +216,7 @@ imagen, definir `CORS_ORIGINS` y copiar la URL pública al frontend.
 | El navegador dice *Mixed Content* | `RATING_API_URL` es `http://` y la página es `https://` | Usa la URL `https://` de Render |
 | Tarda ~1 minuto en cargar la primera vez | Render durmió el servicio gratis | Espera, o despiértalo antes abriendo `/api/resumen` |
 | El paso «Imagen Docker» del CI falla en *Esperar a que responda* | El contenedor no arrancó | Mira el paso final «Registros del contenedor»: ahí está el error de Python |
+| El CI falla en `setup-python` con «version 3.9 was not found for Ubuntu …» | `ubuntu-latest` pasó a una Ubuntu sin Python 3.9 | El workflow fija `ubuntu-24.04` para las pruebas; si quitas 3.9 de la matriz, puedes volver a `ubuntu-latest` |
 | El CI falla solo en Python 3.9 | Se usó una función de Python 3.10 o superior | Cambiarla, o subir la versión mínima en README y matriz |
 | Render no despliega tras un push | Auto-Deploy en «After CI Checks Pass» y el CI falló o no corrió | Revisa la pestaña *Actions* del repositorio |
 
