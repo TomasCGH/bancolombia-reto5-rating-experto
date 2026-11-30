@@ -1,7 +1,7 @@
 """Contrato común de las metodologías (patrón Strategy)."""
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from abc import ABC
 from dataclasses import dataclass
 from typing import Optional
 
@@ -13,6 +13,16 @@ class Regla:
     nombre: str
     valor: Optional[float]
     puntos: float
+    maximo: float
+
+
+@dataclass(frozen=True)
+class EspecificacionRegla:
+    """Qué razón se evalúa y cómo se puntúa: `malo` da 0 puntos y `bueno` da `maximo`."""
+
+    nombre: str  # nombre de la razón financiera (atributo de Razones)
+    malo: float
+    bueno: float
     maximo: float
 
 
@@ -64,10 +74,17 @@ class Metodologia(ABC):
     version: int = 0
     nombre: str = ""
     descripcion: str = ""
+    # Cada metodología se define declarando sus reglas; así también se pueden mostrar y comparar.
+    especificacion: tuple = ()
 
-    @abstractmethod
     def reglas(self, r: Razones) -> list:
         """Devuelve la lista de Regla evaluadas para unas razones financieras."""
+        if not self.especificacion:
+            raise NotImplementedError("La metodología no declara su `especificacion`")
+        return [
+            regla(e.nombre, getattr(r, e.nombre), e.malo, e.bueno, e.maximo)
+            for e in self.especificacion
+        ]
 
     def calificar(self, r: Razones) -> Resultado:
         reglas = self.reglas(r)

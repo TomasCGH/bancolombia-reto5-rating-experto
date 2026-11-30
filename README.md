@@ -34,6 +34,9 @@ Para ver cómo cambia el rating entre versiones, corre `calificar` con `--codigo
 | `GET /api/rating?nit=...` | Historial de calificaciones de una empresa, con el detalle de reglas |
 | `GET /api/calificaciones?sector=&rating=&limite=&desplazamiento=&orden=` | Última calificación por empresa, con filtros y paginación (`orden=peor` invierte el orden) |
 | `GET /api/resumen` | Totales, distribución por rating, promedio por sector y empresas por metodología |
+| `GET /api/metodologias` | Las metodologías registradas con sus reglas (umbral «malo» = 0 puntos, «bueno» = puntos máximos), sus pesos y cuántas empresas usan cada una |
+| `GET /api/simular?codigo=PYME&liquidez=…&endeudamiento=…&roa=…&margen_neto=…&margen_ebitda=…&cobertura_intereses=…[&crecimiento_ventas=…][&version=…]` | Califica unas razones financieras **hipotéticas** con la metodología indicada (la vigente si no se pide versión). **No guarda nada** |
+| `GET /api/exportar.csv?sector=&rating=&orden=` | La última calificación de cada empresa **sin paginar**, con trazabilidad (metodología, versión, quién, cuándo, huella), en CSV UTF-8 con punto decimal. Sirve para Excel y Power BI |
 
 **Frontend.** La interfaz web (Angular) vive en su propio repositorio: [bancolombia-reto5-rating-frontend](https://github.com/TomasCGH/bancolombia-reto5-rating-frontend). Para verla, deja este servidor corriendo en el puerto 8000 y sigue las instrucciones de ese README.
 
