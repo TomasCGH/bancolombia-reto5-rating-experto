@@ -6,8 +6,10 @@ import sqlite3
 from pathlib import Path
 from typing import Optional
 
-from rating.base import Metodologia
+from rating.base import ESCALA_RATING, Metodologia
 from rating.modelos import Calificacion, Empresa, EstadoFinanciero
+
+ORDEN_RATING = [r for _, r in ESCALA_RATING] + ["D"]  # AAA ... CCC, D
 
 SCHEMA = Path(__file__).resolve().parent.parent / "sql" / "schema.sql"
 
@@ -45,11 +47,87 @@ class SqliteRepositorio:
     def buscar_empresas(self, texto: str, limite: int = 10) -> list:
         patron = f"%{texto.strip()}%"
         filas = self.conn.execute(
-            """SELECT nit, razon_social, sector, tamano FROM empresa
-               WHERE nit LIKE ? OR razon_social LIKE ? ORDER BY razon_social LIMIT ?""",
+            """SELECT e.nit, e.razon_social, e.sector, e.tamano, u.score, u.rating
+               FROM empresa e
+               LEFT JOIN v_ultima_calificacion u ON u.empresa_id = e.id
+               WHERE e.nit LIKE ? OR e.razon_social LIKE ?
+               ORDER BY e.razon_social LIMIT ?""",
             (patron, patron, limite),
         ).fetchall()
         return [dict(f) for f in filas]
+
+    def listar_calificaciones(
+        self,
+        sector: Optional[str] = None,
+        rating: Optional[str] = None,
+        limite: int = 20,
+        desplazamiento: int = 0,
+        ascendente: bool = False,
+    ) -> dict:
+        """Última calificación de cada empresa, con filtros opcionales y paginación."""
+        condiciones, params = [], []
+        if sector:
+            condiciones.append("e.sector = ?")
+            params.append(sector)
+        if rating:
+            condiciones.append("u.rating = ?")
+            params.append(rating)
+        donde = ("WHERE " + " AND ".join(condiciones)) if condiciones else ""
+        sentido = "ASC" if ascendente else "DESC"  # valor fijo, nunca viene del usuario
+
+        total = self.conn.execute(
+            f"""SELECT COUNT(*) FROM v_ultima_calificacion u
+                JOIN empresa e ON e.id = u.empresa_id {donde}""",
+            params,
+        ).fetchone()[0]
+        filas = self.conn.execute(
+            f"""SELECT e.nit, e.razon_social, e.sector, e.tamano, e.ciudad,
+                       u.score, u.rating, u.ejecutado_en
+                FROM v_ultima_calificacion u
+                JOIN empresa e ON e.id = u.empresa_id {donde}
+                ORDER BY u.score {sentido}, e.razon_social
+                LIMIT ? OFFSET ?""",
+            params + [limite, desplazamiento],
+        ).fetchall()
+        return {"total": total, "items": [dict(f) for f in filas]}
+
+    def resumen(self) -> dict:
+        """Cifras para el panorama: totales, distribución por rating, sector y metodología."""
+        total_empresas = self.conn.execute("SELECT COUNT(*) FROM empresa").fetchone()[0]
+        g = self.conn.execute(
+            """SELECT COUNT(*) AS calificadas, ROUND(AVG(score), 1) AS score_promedio,
+                      MAX(ejecutado_en) AS ultima_ejecucion
+               FROM v_ultima_calificacion"""
+        ).fetchone()
+        por_rating = {
+            f["rating"]: f["n"]
+            for f in self.conn.execute(
+                "SELECT rating, COUNT(*) AS n FROM v_ultima_calificacion GROUP BY rating"
+            )
+        }
+        por_sector = self.conn.execute(
+            """SELECT e.sector, COUNT(*) AS empresas, ROUND(AVG(u.score), 1) AS score_promedio
+               FROM v_ultima_calificacion u JOIN empresa e ON e.id = u.empresa_id
+               GROUP BY e.sector ORDER BY score_promedio DESC"""
+        ).fetchall()
+        por_metodologia = self.conn.execute(
+            """SELECT m.codigo AS metodologia, mv.version AS version, COUNT(*) AS empresas
+               FROM v_ultima_calificacion u
+               JOIN metodologia_version mv ON mv.id = u.metodologia_version_id
+               JOIN metodologia m ON m.id = mv.metodologia_id
+               GROUP BY m.codigo, mv.version ORDER BY empresas DESC"""
+        ).fetchall()
+        return {
+            "total_empresas": total_empresas,
+            "calificadas": g["calificadas"],
+            "score_promedio": g["score_promedio"],
+            "ultima_ejecucion": g["ultima_ejecucion"],
+            "distribucion_rating": [
+                {"rating": r, "empresas": por_rating.get(r, 0)} for r in ORDEN_RATING
+            ],
+            "por_sector": [dict(f) for f in por_sector],
+            "por_metodologia": [dict(f) for f in por_metodologia],
+        }
 
     def historial_por_nit(self, nit: str) -> Optional[dict]:
         empresa = self.empresa_por_nit(nit)

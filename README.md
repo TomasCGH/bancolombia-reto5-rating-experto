@@ -24,6 +24,21 @@ python3 -m pytest -q                             # pruebas
 
 Para ver cómo cambia el rating entre versiones, corre `calificar` con `--codigo CORPORATIVA --version 1` y luego otra vez sin flags (usa la v2), y revisa la consulta `cambios_de_rating` en `sql/consultas.sql`.
 
+## API para el frontend
+
+`python3 -m web.server --port 8000` expone una API JSON de solo lectura:
+
+| Ruta | Qué devuelve |
+|---|---|
+| `GET /api/empresas?q=texto` | Búsqueda por NIT o nombre, con el rating vigente de cada empresa |
+| `GET /api/rating?nit=...` | Historial de calificaciones de una empresa, con el detalle de reglas |
+| `GET /api/calificaciones?sector=&rating=&limite=&desplazamiento=&orden=` | Última calificación por empresa, con filtros y paginación (`orden=peor` invierte el orden) |
+| `GET /api/resumen` | Totales, distribución por rating, promedio por sector y empresas por metodología |
+
+**Frontend.** La interfaz web (Angular) vive en su propio repositorio: [bancolombia-reto5-rating-frontend](https://github.com/TomasCGH/bancolombia-reto5-rating-frontend). Para verla, deja este servidor corriendo en el puerto 8000 y sigue las instrucciones de ese README.
+
+**CORS.** Un navegador no deja que una página en otro origen (el frontend Angular en `http://localhost:4200`) llame a esta API a menos que el servidor lo autorice con cabeceras `Access-Control-Allow-Origin`. Los orígenes permitidos se configuran con la variable de entorno `CORS_ORIGINS` (separados por coma); por defecto son `http://localhost:4200` y `http://127.0.0.1:4200`. Cualquier otro origen no recibe la cabecera y el navegador bloquea la respuesta.
+
 ## Estructura
 
 ```
