@@ -1,0 +1,90 @@
+# CI del backend «Rating Experto»: en cada PR y en cada push a main
+#   1. corre las pruebas en la versión MÍNIMA (3.9, la que promete el README) y en una reciente;
+#   2. construye la imagen Docker y la prueba de verdad: la arranca y consulta la API.
+#
+# El despliegue (CD) lo hace Render al ver que estos controles pasaron: ver docs/03-docker-y-despliegue.md.
+# Por eso este workflow también corre en push a main: Render solo despliega commits que tengan
+# al menos un control y todos en verde (opción «After CI Checks Pass»).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false # si falla 3.9, igual queremos saber qué pasa en la otra versión
+      matrix:
+        python: ['3.9', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Instalar pytest (lo único que no trae Python; el código solo usa la librería estándar)
+        run: python -m pip install pytest
+
+      - name: Correr las pruebas
+        run: python -m pytest -q
+
+  imagen:
+    name: Imagen Docker
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construir la imagen (genera los datos sintéticos y calcula los ratings)
+        run: docker build --tag rating-api:ci .
+
+      - name: Arrancar el contenedor con PORT y CORS_ORIGINS como en producción
+        run: |
+          docker run --detach --name api --publish 9000:9000 \
+            --env PORT=9000 --env "CORS_ORIGINS=https://rating-*.vercel.app" \
+            rating-api:ci
+
+      - name: Esperar a que responda y comprobar los datos
+        run: |
+          for intento in $(seq 1 30); do
+            curl --silent --fail --output resumen.json http://localhost:9000/api/resumen && break
+            sleep 1
+          done
+          jq . resumen.json
+          # Los valores de control de docs/02-exportar-csv-y-power-bi.md: 200 empresas, todas calificadas.
+          jq -e '.total_empresas == 200 and .calificadas == 200' resumen.json
+
+      - name: Comprobar CORS (un dominio de vista previa sí, uno ajeno no)
+        run: |
+          # Devuelve la cabecera Access-Control-Allow-Origin que la API responde a ese Origin (vacío si no hay).
+          cabecera_cors() {
+            curl --silent --dump-header - --output /dev/null --header "Origin: $1" http://localhost:9000/api/resumen \
+              | tr -d '\r' | grep -i '^access-control-allow-origin' || true
+          }
+
+          permitido=$(cabecera_cors https://rating-abc123.vercel.app)
+          echo "Dominio permitido -> ${permitido:-<sin cabecera>}"
+          echo "$permitido" | grep -qi '^access-control-allow-origin: https://rating-abc123\.vercel\.app$'
+
+          ajeno=$(cabecera_cors https://rating-abc123.vercel.app.evil.example)
+          echo "Dominio ajeno     -> ${ajeno:-<sin cabecera>}"
+          [ -z "$ajeno" ]
+
+      - name: Registros del contenedor (si algo falló)
+        if: failure()
+        run: docker logs api

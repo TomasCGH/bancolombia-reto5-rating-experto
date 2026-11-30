@@ -44,6 +44,12 @@ Para ver cómo cambia el rating entre versiones, corre `calificar` con `--codigo
 
 **CORS.** Un navegador no deja que una página en otro origen (el frontend Angular en `http://localhost:4200`) llame a esta API a menos que el servidor lo autorice con cabeceras `Access-Control-Allow-Origin`. Los orígenes permitidos se configuran con la variable de entorno `CORS_ORIGINS` (separados por coma); por defecto son `http://localhost:4200` y `http://127.0.0.1:4200`. Cualquier otro origen no recibe la cabecera y el navegador bloquea la respuesta.
 
+Un origen puede llevar un `*` que vale por **una sola etiqueta de dominio** (p. ej. `https://rating-*.vercel.app` para las vistas previas de Vercel). Un `*` suelto se ignora: nunca se abre la API a todo el mundo.
+
+**Variables de entorno.** `HOST` (por defecto `127.0.0.1`), `PORT` (por defecto `8000`) y `CORS_ORIGINS`; los argumentos `--host` y `--port` tienen prioridad. Así el mismo código corre en tu computador y dentro de un contenedor (`HOST=0.0.0.0`).
+
+**Docker, CI y despliegue.** El `Dockerfile` genera los datos sintéticos al construir la imagen; `.github/workflows/ci.yml` prueba el código en Python 3.9 y 3.13 y la imagen Docker en cada PR. Explicación completa y despliegue en Render: [docs/03-docker-y-despliegue.md](docs/03-docker-y-despliegue.md).
+
 ## Estructura
 
 ```
@@ -52,7 +58,10 @@ etl/       generar_datos.py (sintéticos), cargar.py (validación + carga), pipe
 rating/    base.py (Strategy), metodologias.py, registro.py (selección), motor.py, repositorio.py, cli.py
 sql/       schema.sql (tablas, triggers, vista) y consultas.sql (CTE y window functions)
 web/       server.py (stdlib) e index.html
-tests/     pytest
+tests/     pytest (57 pruebas)
+Dockerfile imagen del servidor (genera los datos al construir)
+.github/   workflows/ci.yml: pruebas en Python 3.9 y 3.13 + prueba de la imagen
+docs/      guías: CSV y Power BI (02), Docker/CI/despliegue (03)
 ```
 
 ## Decisiones de diseño
