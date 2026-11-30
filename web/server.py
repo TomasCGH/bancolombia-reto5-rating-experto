@@ -24,6 +24,7 @@ import io
 import json
 import math
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -34,6 +35,33 @@ from rating.repositorio import ORDEN_RATING, SqliteRepositorio, abrir_db
 
 INDEX = Path(__file__).resolve().parent / "index.html"
 ORIGENES_POR_DEFECTO = "http://localhost:4200,http://127.0.0.1:4200"
+
+
+def compilar_origenes(texto: str) -> list:
+    """Convierte `CORS_ORIGINS` (separado por comas) en una lista de textos exactos o patrones.
+
+    Un patrón puede llevar `*`, que vale por **una sola etiqueta de dominio** (letras, números y guiones,
+    sin puntos): `https://rating-*.vercel.app` acepta las vistas previas de Vercel de ese proyecto, pero no
+    `https://rating-x.evil.example` ni `https://rating-x.vercel.app.evil.example`. Los patrones deben
+    empezar por http:// o https://; un `*` suelto se ignora (permitir cualquier origen no es una opción).
+    """
+    resultado = []
+    for crudo in texto.split(","):
+        o = crudo.strip().rstrip("/")
+        if not o:
+            continue
+        if "*" not in o:
+            resultado.append(o)
+        elif o.startswith(("http://", "https://")):
+            partes = [re.escape(t) for t in o.split("*")]
+            resultado.append(re.compile("^" + "[a-z0-9-]*".join(partes) + "$", re.IGNORECASE))
+    return resultado
+
+
+def origen_permitido(origen: str, permitidos: list) -> bool:
+    return any(
+        origen == p if isinstance(p, str) else p.match(origen) is not None for p in permitidos
+    )
 
 
 def _entero(valor: str, defecto: int, minimo: int, maximo: int) -> int:
@@ -105,12 +133,12 @@ def _describir(m, empresas: int) -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     db_path = "data/rating.db"
-    origenes_permitidos = ORIGENES_POR_DEFECTO.split(",")
+    origenes_permitidos = compilar_origenes(ORIGENES_POR_DEFECTO)
 
     # --- utilidades de respuesta ---------------------------------------------------
     def _cabeceras_cors(self) -> None:
         origen = self.headers.get("Origin")
-        if origen and origen in self.origenes_permitidos:
+        if origen and origen_permitido(origen, self.origenes_permitidos):
             self.send_header("Access-Control-Allow-Origin", origen)
             self.send_header("Vary", "Origin")
 
@@ -254,22 +282,36 @@ class Handler(BaseHTTPRequestHandler):
 
 def crear_servidor(db_path: str, puerto: int = 8000, host: str = "127.0.0.1") -> ThreadingHTTPServer:
     """Crea el servidor con su propia configuración (útil también para las pruebas)."""
-    origenes = os.environ.get("CORS_ORIGINS", ORIGENES_POR_DEFECTO).split(",")
-    clase = type(
-        "HandlerConfigurado",
-        (Handler,),
-        {"db_path": db_path, "origenes_permitidos": [o.strip() for o in origenes if o.strip()]},
-    )
+    origenes = compilar_origenes(os.environ.get("CORS_ORIGINS", ORIGENES_POR_DEFECTO))
+    clase = type("HandlerConfigurado", (Handler,), {"db_path": db_path, "origenes_permitidos": origenes})
     return ThreadingHTTPServer((host, puerto), clase)
 
 
-def main(argv=None) -> int:
+def _puerto_del_entorno(valor, defecto: int = 8000) -> int:
+    """Un PORT ausente, ilegible o fuera de 1-65535 se ignora y se usa el valor por defecto."""
+    try:
+        puerto = int(valor)
+    except (TypeError, ValueError):
+        return defecto
+    return puerto if 1 <= puerto <= 65535 else defecto
+
+
+def parsear_argumentos(argv=None, entorno=None) -> argparse.Namespace:
+    """`--host` y `--port` tienen como valor por defecto las variables HOST y PORT (las que ponen los
+    servicios de despliegue); sin ellas, el servidor solo escucha en este computador (127.0.0.1:8000)."""
+    entorno = os.environ if entorno is None else entorno
     p = argparse.ArgumentParser()
     p.add_argument("--db", default="data/rating.db")
-    p.add_argument("--port", type=int, default=8000)
-    args = p.parse_args(argv)
-    print(f"Sirviendo en http://localhost:{args.port}")
-    crear_servidor(args.db, args.port).serve_forever()
+    p.add_argument("--host", default=entorno.get("HOST", "127.0.0.1"))
+    p.add_argument("--port", type=int, default=_puerto_del_entorno(entorno.get("PORT")))
+    return p.parse_args(argv)
+
+
+def main(argv=None) -> int:
+    args = parsear_argumentos(argv)
+    visible = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
+    print(f"Sirviendo en http://{visible}:{args.port} (escucha en {args.host})", flush=True)
+    crear_servidor(args.db, args.port, args.host).serve_forever()
     return 0
 
 

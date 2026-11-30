@@ -10,7 +10,7 @@ from etl.pipeline import ejecutar
 from rating.motor import MotorRating
 from rating.registro import registro_por_defecto
 from rating.repositorio import ORDEN_RATING, SqliteRepositorio
-from web.server import crear_servidor
+from web.server import compilar_origenes, crear_servidor, origen_permitido, parsear_argumentos
 
 ORIGEN = "http://localhost:4200"
 
@@ -202,3 +202,68 @@ def test_csv_neutraliza_formulas_en_celdas_de_texto():
     fila["razon_social"] = "=HYPERLINK(\"http://malo\")"
     texto = _a_csv([fila]).decode("utf-8-sig")
     assert "'=HYPERLINK" in texto
+
+
+# --- configuración para desplegar: patrones de CORS y variables HOST / PORT ---------------------
+
+
+def test_origenes_exactos_y_con_barra_final():
+    ok = compilar_origenes("https://rating.vercel.app/, http://localhost:4200 ,")
+    assert origen_permitido("https://rating.vercel.app", ok)
+    assert origen_permitido("http://localhost:4200", ok)
+    assert not origen_permitido("https://rating.vercel.app.evil.example", ok)
+    assert not origen_permitido("http://rating.vercel.app", ok)  # otro esquema = otro origen
+
+
+def test_patron_con_asterisco_vale_por_una_sola_etiqueta_de_dominio():
+    ok = compilar_origenes("https://rating-*.vercel.app")
+    assert origen_permitido("https://rating-git-feature-x-tomas.vercel.app", ok)
+    assert origen_permitido("https://RATING-abc123.vercel.app", ok)  # el dominio no distingue mayúsculas
+    assert not origen_permitido("https://rating-x.vercel.app.evil.example", ok)
+    assert not origen_permitido("https://rating-x.evil.example", ok)
+    assert not origen_permitido("https://rating-a.b.vercel.app", ok)  # el * no cruza puntos
+    assert not origen_permitido("https://otro.vercel.app", ok)
+    assert not origen_permitido("http://rating-x.vercel.app", ok)
+
+
+def test_un_asterisco_suelto_nunca_abre_la_api_a_todo_el_mundo():
+    assert compilar_origenes("*") == []
+    assert compilar_origenes("*.vercel.app") == []  # sin http(s):// se ignora
+    assert not origen_permitido("https://cualquiera.example", compilar_origenes("*"))
+
+
+def test_cors_con_patron_se_aplica_en_el_servidor(tmp_path, monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://rating-*.vercel.app")
+    db = str(tmp_path / "c.db")
+    conn, _ = ejecutar(db, str(tmp_path), n=10, semilla=1, sucio=0.0)
+    conn.close()
+    servidor = crear_servidor(db, puerto=0)
+    hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+    hilo.start()
+    base = f"http://127.0.0.1:{servidor.server_address[1]}"
+    try:
+        _, cab, _ = pedir(base + "/api/resumen", {"Origin": "https://rating-abc.vercel.app"})
+        assert cab["Access-Control-Allow-Origin"] == "https://rating-abc.vercel.app"
+        _, cab, _ = pedir(base + "/api/resumen", {"Origin": ORIGEN})  # el de por defecto ya no aplica
+        assert "Access-Control-Allow-Origin" not in cab
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+
+
+def test_host_y_port_salen_del_entorno_y_los_argumentos_los_vencen():
+    por_defecto = parsear_argumentos([], entorno={})
+    assert (por_defecto.host, por_defecto.port, por_defecto.db) == ("127.0.0.1", 8000, "data/rating.db")
+
+    nube = parsear_argumentos([], entorno={"HOST": "0.0.0.0", "PORT": "10000"})
+    assert (nube.host, nube.port) == ("0.0.0.0", 10000)
+
+    manual = parsear_argumentos(["--port", "9000", "--host", "127.0.0.1"], entorno={"HOST": "0.0.0.0", "PORT": "10000"})
+    assert (manual.host, manual.port) == ("127.0.0.1", 9000)
+
+
+def test_port_invalido_en_el_entorno_vuelve_al_valor_por_defecto():
+    assert parsear_argumentos([], entorno={"PORT": "abc"}).port == 8000
+    assert parsear_argumentos([], entorno={"PORT": "0"}).port == 8000  # fuera de rango
+    assert parsear_argumentos([], entorno={"PORT": "70000"}).port == 8000
+    assert parsear_argumentos([], entorno={"PORT": ""}).port == 8000
