@@ -40,7 +40,7 @@ Para ver cómo cambia el rating entre versiones, corre `calificar` con `--codigo
 
 **CSV y Power BI.** Qué trae el archivo, por qué sirve para practicar y cómo cargarlo paso a paso (con medidas DAX y una tabla de números de control): [docs/02-exportar-csv-y-power-bi.md](docs/02-exportar-csv-y-power-bi.md).
 
-**Frontend.** La interfaz web (Angular) vive en su propio repositorio: [bancolombia-reto5-rating-frontend](https://github.com/TomasCGH/bancolombia-reto5-rating-frontend). Para verla, deja este servidor corriendo en el puerto 8000 y sigue las instrucciones de ese README.
+**Frontend.** La interfaz web (Angular) vive en su propio repositorio: [bancolombia-reto5-rating-frontend](https://github.com/TomasCGH/bancolombia-reto5-rating-frontend). [Ver la aplicación desplegada](https://rating-experto.vercel.app). Para ejecutarla localmente, deja este servidor corriendo en el puerto 8000 y sigue las instrucciones de ese README.
 
 **CORS.** Un navegador no deja que una página en otro origen (el frontend Angular en `http://localhost:4200`) llame a esta API a menos que el servidor lo autorice con cabeceras `Access-Control-Allow-Origin`. Los orígenes permitidos se configuran con la variable de entorno `CORS_ORIGINS` (separados por coma); por defecto son `http://localhost:4200` y `http://127.0.0.1:4200`. Cualquier otro origen no recibe la cabecera y el navegador bloquea la respuesta.
 
